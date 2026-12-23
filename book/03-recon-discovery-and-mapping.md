@@ -187,6 +187,108 @@ Let me show you the exact mindset shift using a simple fictional app, *NoteFlow*
 
 ---
 
+## 3.9 Information Gathering, Endpoint Discovery & Hidden Paths Discovery
+
+Recon has two clear halves: **information gathering** (learning everything publicly known about the target before touching it aggressively) and **endpoint / hidden paths discovery** (finding every route, API version, and forgotten file the app actually serves).
+
+### 1. Passive vs Active Information Gathering
+- **Passive (zero extra traffic sent to the target):**
+  - Check **scope rules** first so you never probe out-of-scope subsidiaries or third-party SaaS vendors!
+  - Review public documentation, GitHub repos, job postings (they name the exact backend stack!), mobile app store descriptions, status pages, and public certificate transparency logs (`crt.sh`) for subdomains.
+  - Browse the normal site slowly with **Burp Proxy Intercept OFF** so HTTP history builds a complete map for free.
+- **Active (direct requests to in-scope assets):**
+  - Inspect response headers, cookies, HTML comments, error messages, and `robots.txt` / `sitemap.xml` / `/.well-known/security.txt`.
+  - Check DNS records and TLS certificate Subject Alternative Names (SANs) for staging/dev/internal hostnames inside scope.
+
+### 2. Endpoint Discovery (Finding Every API & Action)
+Not every endpoint is linked to a button you can click:
+1. **Mine JavaScript bundles & source maps:** Search `.js` files in Burp for `/api/`, `/v1/`, `/v2/`, `/graphql`, `/internal/`, `fetch(`, `axios.`, and route tables.
+2. **Test API version drift:** If the UI calls `/api/v2/users/me`, check whether `/api/v1/users/me` or `/api/beta/users/me` still exists — older versions frequently lack newer authorization checks or rate limits!
+3. **Inspect non-UI flows:** Password resets, email verification links, webhooks, CSV/PDF exports, mobile API routes (`/mobile/api/`), and support widgets.
+4. **Watch OpenAPI / GraphQL docs:** Check `/swagger.json`, `/openapi.json`, `/api-docs`, `/graphql` (check if introspection is enabled).
+
+### 3. Hidden Paths Discovery (Safe, Throttled Workflow)
+Sometimes useful routes simply aren't referenced anywhere in the frontend:
+- **High-value categories to check** (using curated wordlists inside **Burp Intruder** or a throttled CLI tool like `ffuf` inside authorized scope):
+  - Admin & internal portals: `/admin`, `/dashboard`, `/internal`, `/panel`, `/console`
+  - Debug, health & metrics: `/debug`, `/metrics`, `/actuator`, `/actuator/env`, `/server-status`, `/health`
+  - Config, VCS & backups: `/.git/HEAD`, `/.env`, `/backup.zip`, `/config.json`, `/web.config`, `/*.bak`
+  - Old staging or test pages: `/test`, `/staging`, `/old`, `/demo`, `/phpinfo.php`
+- **Stay smart and polite:** Always throttle requests (respect program rate limits), establish a **baseline 404 length/status** first so custom "soft 404" pages don't bury you in fake hits, and check **status + response length + content type** together.
+- **Stop responsibly:** If you uncover an exposed `.env` or `.git`, confirm only the minimum proof required (for example, `/.git/HEAD` returning `ref: refs/heads/main` — do *not* dump production credentials or user databases!).
+
+---
+
+## 3.10 Information Disclosure Vulnerabilities
+
+**Information disclosure** happens when an application reveals sensitive technical details, credentials, internal topology, or another person's data to someone who shouldn't see it.
+
+### Noise vs Real Impact (Crucial for Bug Bounty!)
+| Usually Informational (Low/No Payout) | Real Security Impact (Reportable!) |
+| :--- | :--- |
+| Server banner like `nginx/1.24` or `X-Powered-By: Express` | Exposed `.git/`, `.env`, `backup.sql`, or private API keys/tokens |
+| Standard `404` page without stack traces | Full stack traces with absolute file paths, SQL queries, or secret env vars |
+| Public Firebase client `apiKey` or Stripe `pk_live_` key | Exposed Spring Boot `/actuator/env`, `/actuator/heapdump`, or live `sk_live_` secret key |
+| Generic `"Invalid username or password"` | **User enumeration** on sensitive apps (reveals exact valid accounts/emails) |
+| Intentional public docs or robots rules listing `/login` | API **over-fetching** returning other users' emails, hashes, SSNs, or internal flags |
+
+### Top 10 Places Information Leaks Hide (Burp Checklist)
+1. **Verbose error messages & stack traces:** Send a malformed value (`'`, `[]`, `null`, wrong JSON type) in Repeater and inspect the response body for SQL errors, framework traces, or internal library versions.
+2. **Debug & diagnostic endpoints:** `/actuator`, `/graphql`, `/debug/vars`, `/_profiler`, `/elmah.axd`, `/metrics`, `/phpinfo.php`.
+3. **Hidden files & backups:** `.git/HEAD`, `.env`, `.DS_Store`, `config.php.bak`, `app.js.map`, `docker-compose.yml`.
+4. **HTML & JS comments:** Search raw responses for `<!--`, `TODO`, `FIXME`, `password`, `secret`, `staging`, `internal`.
+5. **API excessive data exposure:** Compare what the UI displays vs the *full JSON response* in Burp! Apps often fetch `passwordHash`, `ssn`, `isAdmin`, `internalNote`, or `apiToken` and simply hide them with CSS/JS.
+6. **Hardcoded secrets in JS / source maps:** Check for private tokens (`sk_live_`, `AKIA`, `ghp_`, `xoxb-`) — and verify safely whether the secret is actually active without abusing it.
+7. **HTTP headers:** Internal IPs (`10.x.x.x`, `172.16.x.x`), internal proxy hostnames, or verbose debug headers (`X-Debug-Token`, `X-Backend-Server`).
+8. **Response timing & status differentials:** Different errors/timing for valid vs invalid emails during login or password reset.
+9. **Directory listings:** Folders like `/uploads/` or `/static/` displaying `"Index of /"` with downloadable private files.
+10. **Document metadata:** Uploaded/exported PDFs or Office docs leaking internal usernames, software versions, or file server paths (EXIF/PDF metadata).
+
+### How to Prove Impact Safely
+Never download gigabytes of customer data or log into leaked production credentials. Capture one clean, redacted screenshot/snippet proving the exposure, stop immediately, and write a concise report explaining *what* is exposed, *who* can reach it, and *how* to fix it (disable debug mode, block dotfiles at the web server, filter API DTO responses, and rotate any exposed secret immediately).
+
+---
+
+## 3.11 Practical Code Analysis for Bug Hunters
+
+Whether you're reading client-side JavaScript bundles, exposed source maps, an open-source repo on GitHub, or doing a white-box code review, **manual code analysis** lets you find bugs in minutes that blind black-box fuzzing could miss for weeks.
+
+### The 4-Step Source-to-Sink Workflow
+1. **Pick a high-value entry point (Source):** Start where untrusted HTTP input enters — `req.query`, `req.body`, `req.params`, `req.headers`, `req.cookies`, `$_GET`, `$_POST`, `request.args`, `location.hash`, `event.data`.
+2. **Trace the data forward:** Follow that variable through helper functions, middleware, and type conversions. Ask: *"Is it validated? Escaped? Parameterized? Or just glued into a string?"*
+3. **Check authorization along the way:** Before the code reads/updates/deletes a database row, ask:
+   - *Does it verify **who** you are (authentication)?*
+   - *Does it verify **you own** this exact object/org (authorization / IDOR)?*
+   - *Does it allowlist **which fields** you're allowed to modify (mass assignment)?*
+4. **Inspect the final Sink:** Check where the data ends up:
+
+| Language / Layer | Dangerous Sinks to Search For Immediately |
+| :--- | :--- |
+| **SQL / Databases** | String concatenation / template literals in `query(`, `execute(`, `$where`, `ORDER BY` |
+| **Shell / OS Commands** | `exec(`, `execSync(`, `system(`, `popen(`, `os.system(`, `subprocess.*(shell=True)` |
+| **File System** | `fs.readFile(`, `path.join(dir, userInput)` without checking `startsWith(resolvedDir)`, `include(`, `open(` |
+| **Templates / HTML** | `innerHTML`, `dangerouslySetInnerHTML`, `render_template_string(`, `res.send(userInput)` |
+| **Outbound Requests (SSRF)** | `fetch(`, `axios.get(`, `requests.get(`, `curl_exec(`, `http.get(` using a user URL |
+| **XML / Deserialization** | `pickle.loads(`, `unserialize(`, `yaml.load(`, `ObjectInputStream`, XML parsers with external entities enabled |
+| **Auth / Crypto** | `===` on secrets (timing), `Math.random()` for tokens, `jwt.decode()` instead of `jwt.verify()`, hardcoded keys |
+
+### Worked Example: Reading 12 Lines Like a Bug Hunter
+```javascript
+app.get('/api/reports/download', requireAuth, async (req, res) => {
+  const file = req.query.file;                       // 1. SOURCE: user controls `file`
+  if (file.includes('..')) {                         // 2. Weak blocklist! What about URL encoding or backslashes?
+    return res.status(400).send('Invalid file');
+  }
+  const report = await db.query(                     // 3. No check that req.user owns this report! (IDOR)
+    `SELECT path FROM reports WHERE name = '${file}'`// 4. SQLi sink! Direct string interpolation
+  );
+  res.sendFile('/var/app/reports/' + report.path);   // 5. Path Traversal sink! No path.resolve() boundary check
+});
+```
+In just **12 lines**, calm source-to-sink reading uncovered **three separate bugs** (SQL Injection, missing ownership check/IDOR, and Path Traversal risk) plus a weak `includes('..')` blocklist! Pair every code suspicion with a **quick, safe Repeater verification** in your lab — code tells you *where* to look, and a live response proves whether the bug is actually reachable.
+
+---
+
 ## Go Do This Before Moving On
 
 Go map a real app cleanly — **without sending a single exploit payload**:

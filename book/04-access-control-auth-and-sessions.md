@@ -120,6 +120,8 @@ Inspect and tamper with JWTs cleanly inside Burp using **Inspector** or the **JW
 4. **Scope Escalation:** Modify `scope=read` → `scope=read write admin` in the authorization request.
 5. **Flawed Implicit / Token Binding:** Check if changing `email` in the `POST /oauth/social-login` request logs you into another user's account without verifying the provider's signed `id_token`!
 
+> **Deepening OAuth 2.0:** For enterprise identity extensions, see **Module 11** (*SAML 2.0, OIDC & SCIM*) and **Module 17.2** (*Device Flow & Token Exchange*).
+
 ---
 
 ## Practical Labs
@@ -310,6 +312,43 @@ app.post('/api/orgs/:orgId/invites', requireAuth, async (req, res) => {
 });
 ```
 *(See Module 20 for 5 complete end-to-end worked case studies combining Burp Repeater diffs with backend patches.)*
+
+---
+
+## 4.11 Cookie Manipulation & Cookie Security Flaws
+
+Whenever an application trusts a cookie's **value** to decide *who you are*, *what role you have*, or *what price you pay* — without verifying a cryptographic signature or looking it up on the server — you have **cookie manipulation**.
+
+### 5 Classic Cookie Manipulation Patterns (Test in Repeater + Decoder)
+1. **Plaintext Privilege / Identity Cookies:**
+   - Look for cookies like `admin=false`, `role=user`, `userId=1042`, `isLoggedIn=0`, or `plan=free`.
+   - Change `admin=false` → `admin=true` or `userId=1042` → `userId=1043` in Repeater and check if the response changes!
+2. **Encoded Cookies (Base64 / URL / Hex / JSON):**
+   - Highlight the cookie value in Burp and check the **Inspector** panel (or send to **Decoder** → Smart Decode).
+   - Example: `profile=eyJ1c2VyIjoiYWxpY2UiLCJyb2xlIjoidXNlciJ9` decodes cleanly to `{"user":"alice","role":"user"}`. Try swapping `"role":"admin"`, re-encoding, and sending!
+   - *Watch out for serialization prefixes* (`O:4:"User"...` in PHP, `rO0AB...` in Java) — those point toward **Insecure Deserialization** (Module 7.4).
+3. **Weak or Forged Signed Cookies / JWTs:**
+   - If a cookie has three dot-separated parts (`eyJ... . eyJ... . sig`), it's likely a JWT — audit it with §4.4!
+   - If a cookie uses a short HMAC/hash, test whether modifying the payload while keeping the old signature is rejected (or whether removing the signature parameter still passes).
+4. **Session Fixation & Stale Cookie Reuse:**
+   - Compare the session cookie *before* and *after* login — if it stays identical, an attacker who plants a cookie before login can hijack the account after login!
+   - After logging out, replay the old cookie in Repeater. If it still returns `200 OK` with private data, the server only cleared the browser cookie without revoking the session server-side.
+5. **Cookie Tossing & Overly Broad `Domain` / Missing Flags:**
+   - If an app sets cookies with `Domain=.example.com`, any compromised subdomain (`blog.example.com`) can read or plant colliding cookies into `app.example.com` (cookie tossing).
+   - Always check `Set-Cookie` for missing `HttpOnly`, `Secure`, and `SameSite` flags (see the table in **Module 1.8**).
+
+### Quick Worked Example: Why Unsigned Cookies Fail
+```http
+GET /admin/dashboard HTTP/1.1
+Host: lab.example.test
+Cookie: session=k9X2pLm7; role=YWRtaW4=
+```
+Here `YWRtaW4=` is simply Base64 for `admin`. **Base64 is encoding, NOT encryption or security!** Anyone can produce it in one second.
+
+**How developers fix cookie manipulation properly:**
+- Store sensitive state (user ID, role, cart price, permissions) **on the server** tied to a high-entropy random opaque session ID (128+ bits of randomness).
+- If a cookie *must* carry data on the client, sign it with a server-side secret (**HMAC-SHA256 / JWT**) or authenticated encryption — and **always verify the signature** before trusting a single byte.
+- Rotate the session ID on login/privilege change, invalidate it server-side on logout, and set `Secure; HttpOnly; SameSite=Lax` (or `Strict` for high-security apps).
 
 ---
 

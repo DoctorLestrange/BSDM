@@ -211,6 +211,38 @@ const total = product.priceCents * qty;
 
 ---
 
+## 7.10 Blind SSRF Deep Dive
+
+In **regular (in-band) SSRF**, the server fetches your URL and hands the response body right back to you — like an image fetcher that returns raw bytes or error text. In **Blind SSRF**, the server *does* make the outbound request you asked for, **yet never shows you what came back**.
+
+### Where Blind SSRF Loves to Hide
+- **Webhook & callback URLs** (`POST /api/webhooks/test`)
+- **HTTP headers** logged by analytics or link-preview engines (`Referer`, `X-Forwarded-Host`, `User-Agent`)
+- **Email/PDF/export generators** that silently fetch remote stylesheets, fonts, or avatars
+- **Health checks & "Import from URL"** features that only reply `{"status":"queued"}`
+
+### Step-by-Step Verification Workflow
+1. **Plant unique OAST markers:** Generate a **Burp Collaborator** domain `[Pro Only]` (or `interactsh` URL) and give *each* injection point a distinct label:
+   - `Referer: https://ref-header.YOUR-COLLAB/`
+   - `{"webhookUrl": "https://wh-01.YOUR-COLLAB/"}`
+2. **Wait and inspect the hit:** Background workers and PDF queues often take **5–60 seconds** to fire! When a hit arrives, inspect:
+   - **DNS vs HTTP:** Only a DNS query means egress HTTP may be firewalled (or only DNS resolution happened). An HTTP request proves the server actually connected!
+   - **Source IP:** Confirms whether the request came from the target's cloud infrastructure (and not your own browser or a security scanner!).
+   - **`User-Agent` & Headers:** Often reveals the exact library (`python-requests`, `Go-http-client`, `HeadlessChrome`, `Apache-HttpClient`) — super valuable for knowing which redirect or parser behaviors apply.
+3. **Optional timing check (Community Edition friendly):** Compare response times when pointing at a fast public host vs an unreachable IP or closed internal port (stay strictly non-disruptive — *never* sweep internal subnets!).
+
+### Turning a "Just a DNS Ping" Into Real Impact (Safely!)
+By itself, *"the server made a GET request to my Collaborator domain"* is often triaged as **Low / Informational** unless you prove meaningful internal impact **without** harming production:
+- **Check redirect behavior:** Host a tiny endpoint returning `302 Location: https://redirect-check.YOUR-COLLAB/` — confirms the fetcher follows redirects.
+- **Check protocol & port restrictions:** Note whether non-standard ports work (e.g., `http://portcheck.YOUR-COLLAB:8080/`).
+- **Identify known downstream software:** In *authorized labs* or clearly scoped engagements, Blind SSRF can sometimes chain into unauthenticated internal endpoints (like triggering a known GET-based health/action endpoint) or **Shellshock/RCE/PDF rendering** flaws.
+- **Stop responsibly on live targets:** Never scan internal port ranges (`10.0.0.0/8`), never touch production cloud metadata IAM credentials, and clearly document whether the finding is standalone Blind SSRF or confirmed internal reachability.
+
+### How Developers Fix Blind SSRF
+Enforce the exact same defenses as regular SSRF: **allowlist** approved destination domains, resolve DNS right before connecting and block private/loopback/link-local/metadata IP ranges (`127.0.0.0/8`, `10.0.0.0/8`, `169.254.169.254`, `::1`), **disable HTTP redirects** (or re-validate every hop!), and isolate outbound fetchers inside a restricted egress network/proxy.
+
+---
+
 ## Go Do This Before Moving On
 
 Go hunt server-side flaws inside safe labs before ever trying them on live bounties:
