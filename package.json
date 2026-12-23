@@ -1,7 +1,7 @@
 {
   "name": "bsdm",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "BSDM (Burp Suite Documentation & Manual) — a structured, non-AI web security testing and bug bounty handbook.",
   "license": "MIT",
   "author": {

@@ -4,6 +4,7 @@ A structured, beginner-to-advanced, non-AI web security testing and bug bounty h
 
 - **Live Web App:** [https://doctorlestrange.github.io/BSDM/](https://doctorlestrange.github.io/BSDM/)
 - **Releases & Downloads:** [GitHub Releases](https://github.com/DoctorLestrange/BSDM/releases)
+- **Changelog:** [CHANGELOG.md](./CHANGELOG.md)
 - **Author:** [DoctorLestrange](https://github.com/DoctorLestrange)
 - **Repository:** [https://github.com/DoctorLestrange/BSDM](https://github.com/DoctorLestrange/BSDM)
 - **License:** [MIT License](./LICENSE)
@@ -18,12 +19,12 @@ A structured, beginner-to-advanced, non-AI web security testing and bug bounty h
 - Self-hosted fonts with zero external font CDN calls
 - Relative Vite asset paths (`base: './'`) ready for GitHub Pages and offline/self-hosted deployments
 
-## Download & Run a Release (`v1.0`)
+## Download & Run a Release (`v2.0`)
 
 Pre-built static bundles are published under [GitHub Releases](https://github.com/DoctorLestrange/BSDM/releases) as:
 
-- `BSDM-v1.0-web.zip` (Windows, macOS, Linux)
-- `BSDM-v1.0-web.tar.gz` (macOS, Linux)
+- `BSDM-v2.0-web.zip` (Windows, macOS, Linux)
+- `BSDM-v2.0-web.tar.gz` (macOS, Linux)
 - `SHA256SUMS.txt` (SHA-256 checksums for verification)
 
 Extract the archive and serve the folder over HTTP (browsers block ES modules over `file://`):

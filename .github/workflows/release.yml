@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v1.0)'
+        description: 'Release tag to publish (e.g. v2.0)'
         required: true
-        default: 'v1.0'
+        default: 'v2.0'
         type: string
       prerelease:
         description: 'Mark release as a prerelease'
@@ -54,7 +54,7 @@ jobs:
           fi
 
           if ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
-            echo "::error::Invalid release tag '$TAG'. Expected a tag starting with 'v' (e.g. v1.0)."
+            echo "::error::Invalid release tag '$TAG'. Expected a tag starting with 'v' (e.g. v2.0)."
             exit 1
           fi
 
@@ -82,7 +82,7 @@ jobs:
           mkdir -p "$STAGE_DIR"
 
           cp -a dist/. "$STAGE_DIR/"
-          cp LICENSE DISCLAIMER.md README.md "$STAGE_DIR/"
+          cp LICENSE DISCLAIMER.md README.md CHANGELOG.md "$STAGE_DIR/"
 
           cat <<'EOF' > "$STAGE_DIR/HOW_TO_RUN.txt"
           BSDM (Burp Suite Documentation & Manual) - Offline Static Web App
@@ -133,6 +133,9 @@ jobs:
           \`\`\`bash
           sha256sum -c SHA256SUMS.txt
           \`\`\`
+
+          ### Changelog
+          See [CHANGELOG.md](https://github.com/DoctorLestrange/BSDM/blob/${TAG}/CHANGELOG.md) (also included inside the archive) for full release notes.
 
           > **Note:** Provided for educational purposes and authorized security testing only. See \`DISCLAIMER.md\` and \`LICENSE\` included in the archive.
           EOF
