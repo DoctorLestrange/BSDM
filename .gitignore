@@ -44,3 +44,6 @@ Desktop.ini
 .playwright-cli/
 .gemini/
 .claude/
+
+# Updates
+updates/
