@@ -453,7 +453,7 @@ Prefer **strict, server-side allowlists** + **safe APIs** (parameterized queries
 Do not leave injection theory on paper — **watch responses change byte-by-byte in Repeater**:
 1. **Solve 4 SQLi labs** on **[PortSwigger Web Security Academy](https://portswigger.net/web-security/alllabs)** manually (skip `sqlmap` for now!): one error/UNION lab, one boolean-blind lab, and one time-based blind lab.
 2. **Solve 2 OS Command Injection labs and 2 SSTI labs** — use **Comparer** on two differing responses so you train your eyes to spot tiny 3-byte differences.
-3. **If you get stuck for 25 minutes on a lab**, watch **[Rana Khalil's walkthrough](https://www.youtube.com/@RanaKhalil)** *only up to the moment you see the idea*, pause the video, and finish the lab yourself!
+3. **If you get stuck for 25 minutes on a lab**, watch **[Rana Khalil's walkthrough](https://www.youtube.com/@ranakhalilhacks)** *only up to the moment you see the idea*, pause the video, and finish the lab yourself!
 4. **Write a tiny local demo** (15 lines of Python or Node) with a parameterized query vs. string concatenation, and prove to yourself why `'` breaks one and does nothing to the other.
 
 
