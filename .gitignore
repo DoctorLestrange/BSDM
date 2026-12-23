@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+
+# Build outputs & caches
+dist/
+dist-ssr/
+build/
+release/
+coverage/
+.vite/
+.cache/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Release archives & checksums
+*.zip
+*.tar.gz
+*.tgz
+SHA256SUMS.txt
+
+# Environment variables & secrets
+.env*
+*.pem
+*.key
+*.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Local tooling / automation artifacts
+.playwright-cli/
+.gemini/
+.claude/

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BSDM (Burp Suite Documentation &amp; Manual)</title>
+    <meta name="author" content="DoctorLestrange" />
+    <meta name="description" content="BSDM (Burp Suite Documentation &amp; Manual) by DoctorLestrange — a comprehensive, beginner-to-advanced handbook on web security testing and bug hunting using the latest non-AI features of Burp Suite, with practical labs, real-world scenarios, and OWASP Top 10:2025 coverage." />
+    <meta property="og:title" content="BSDM (Burp Suite Documentation &amp; Manual)" />
+    <meta property="og:description" content="Comprehensive Markdown handbook by DoctorLestrange covering Burp Suite workflows, OWASP Top 10:2025, advanced bypasses, practical labs, and professional reporting." />
+    <meta property="og:url" content="https://github.com/DoctorLestrange/BSDM" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#f7f6f2" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23090e13'/%3E%3Cpath d='M9 11l6 5-6 5M17 21h6' stroke='%2339d9b7' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+    <script>
+      // Apply saved theme synchronously before first paint to avoid light/dark flash
+      (function () {
+        try {
+          var raw = localStorage.getItem('burp_field_guide_state_v1');
+          if (!raw) return;
+          var parsed = JSON.parse(raw);
+          var t = parsed && parsed.theme;
+          if (t === 'dark') t = 'slate';
+          if (t === 'light') t = 'paper';
+          var allowed = { paper: 0, sepia: 0, slate: 1, hacker: 1, nord: 1 };
+          if (typeof t === 'string' && Object.prototype.hasOwnProperty.call(allowed, t)) {
+            document.documentElement.setAttribute('data-theme', t);
+            document.documentElement.classList.toggle('dark', allowed[t] === 1);
+            var colors = { paper: '#f7f6f2', sepia: '#f3ece0', slate: '#101319', hacker: '#090e13', nord: '#1b2029' };
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta && colors[t]) meta.setAttribute('content', colors[t]);
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

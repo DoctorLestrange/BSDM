@@ -1,0 +1,186 @@
+name: Release Web App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v1.0)'
+        required: true
+        default: 'v1.0'
+        type: string
+      prerelease:
+        description: 'Mark release as a prerelease'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, package, and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve release tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+            PRERELEASE="${INPUT_PRERELEASE:-false}"
+          else
+            TAG="$REF_NAME"
+            PRERELEASE="false"
+          fi
+
+          if ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Invalid release tag '$TAG'. Expected a tag starting with 'v' (e.g. v1.0)."
+            exit 1
+          fi
+
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "PRERELEASE=$PRERELEASE" >> "$GITHUB_ENV"
+          echo "ARCHIVE_BASE=BSDM-${TAG}-web" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Package downloadable web app archives
+        run: |
+          set -euo pipefail
+          STAGE_DIR="release/${ARCHIVE_BASE}"
+          rm -rf release
+          mkdir -p "$STAGE_DIR"
+
+          cp -a dist/. "$STAGE_DIR/"
+          cp LICENSE DISCLAIMER.md README.md "$STAGE_DIR/"
+
+          cat <<'EOF' > "$STAGE_DIR/HOW_TO_RUN.txt"
+          BSDM (Burp Suite Documentation & Manual) - Offline Static Web App
+          ==================================================================
+
+          Because this bundle uses ES modules (<script type="module">), browsers
+          block loading it directly via file://. Serve this folder over local HTTP:
+
+            Option 1 (Python 3):
+              python3 -m http.server 8080
+
+            Option 2 (Node.js):
+              npx serve .
+
+          Then open http://localhost:8080 (or the URL printed by serve) in your browser.
+          You can also host the contents of this folder on any static web server or CDN.
+          EOF
+
+          cd release
+          zip -r "${ARCHIVE_BASE}.zip" "${ARCHIVE_BASE}"
+          tar -czf "${ARCHIVE_BASE}.tar.gz" "${ARCHIVE_BASE}"
+          sha256sum "${ARCHIVE_BASE}.zip" "${ARCHIVE_BASE}.tar.gz" > SHA256SUMS.txt
+
+          cat <<EOF > RELEASE_NOTES.md
+          ## BSDM ${TAG} — Static Web App Release
+
+          Downloadable, self-contained build of **BSDM (Burp Suite Documentation & Manual)** with self-hosted fonts and all 24 handbook modules & 54 practical labs bundled.
+
+          ### Downloads
+          - \`${ARCHIVE_BASE}.zip\` — Cross-platform archive (Windows, macOS, Linux)
+          - \`${ARCHIVE_BASE}.tar.gz\` — Tarball archive (macOS, Linux)
+          - \`SHA256SUMS.txt\` — SHA-256 checksums for verifying downloads
+
+          ### How to Run Locally
+          Extract the archive and serve the extracted folder over HTTP:
+
+          \`\`\`bash
+          # Python 3
+          python3 -m http.server 8080
+
+          # Node.js
+          npx serve .
+          \`\`\`
+
+          Then open \`http://localhost:8080\` in your browser.
+
+          ### Verify Checksums
+          \`\`\`bash
+          sha256sum -c SHA256SUMS.txt
+          \`\`\`
+
+          > **Note:** Provided for educational purposes and authorized security testing only. See \`DISCLAIMER.md\` and \`LICENSE\` included in the archive.
+          EOF
+
+      - name: Upload build artifacts to workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARCHIVE_BASE }}
+          path: |
+            release/${{ env.ARCHIVE_BASE }}.zip
+            release/${{ env.ARCHIVE_BASE }}.tar.gz
+            release/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ASSETS=(
+            "release/${ARCHIVE_BASE}.zip"
+            "release/${ARCHIVE_BASE}.tar.gz"
+            "release/SHA256SUMS.txt"
+          )
+
+          EXTRA_FLAGS=()
+          if [ "$PRERELEASE" = "true" ]; then
+            EXTRA_FLAGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — updating assets and notes."
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            EDIT_FLAGS=(--title "BSDM ${TAG}" --notes-file release/RELEASE_NOTES.md)
+            if [ "$PRERELEASE" = "true" ]; then
+              EDIT_FLAGS+=(--prerelease)
+            else
+              EDIT_FLAGS+=(--prerelease=false --latest)
+            fi
+            gh release edit "$TAG" "${EDIT_FLAGS[@]}"
+          else
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              EXTRA_FLAGS+=(--target "$COMMIT_SHA")
+            fi
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "BSDM ${TAG}" \
+              --notes-file release/RELEASE_NOTES.md \
+              --generate-notes \
+              "${EXTRA_FLAGS[@]}"
+          fi
